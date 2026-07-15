@@ -99,12 +99,88 @@ async function disconnect() {
   }
 }
 
+/**
+ * 发送 RCON 命令
+ *  - PalServer 的 RCON 实现接收命令但**不发回任何响应包**，rcon-client 默认 5s 超时报错。
+ *  - 因此这里采用：写包到 socket + 极短超时（默认 200ms）读响应；读不到就当作"已发送"成功返回 null。
+ *  - options:
+ *      awaitResponse: true   强制等响应（用更长超时，默认 3000ms）
+ *      awaitResponse: false  立即返回（不等响应）
+ *      timeout: ms           自定义超时
+ */
 async function send(cmd, options = {}) {
   if (!rconConfig.enabled) throw new Error('RCON 已被禁用');
   if (!rcon) await connect();
   if (!rcon) throw new Error('RCON 未连接');
-  const res = await rcon.send(cmd);
-  return res;
+
+  // 访问 rcon-client 内部 socket 句柄
+  const sock = rcon.socket;
+  if (!sock || sock.destroyed) throw new Error('RCON 连接已断开');
+
+  // 复用 rcon-client 的包编码：id/Command 类型
+  const { PacketType, encodePacket } = require('rcon-client/lib/packet');
+  const id = rcon.requestId++;
+  const payload = Buffer.from(cmd, 'utf-8');
+  const packet = encodePacket({ id, type: PacketType.Command, payload });
+
+  // 短窗口收集响应（PalServer 通常不回，但万一回了就能拿到）
+  const timeout = options.timeout != null
+    ? options.timeout
+    : (options.awaitResponse === true ? 3000 : 200);
+  const wantResponse = options.awaitResponse === true;
+
+  return new Promise((resolve, reject) => {
+    let buf = Buffer.alloc(0);
+    const onData = (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      // Source RCON 响应包格式：4B length | 4B id | payload | 0x00
+      while (buf.length >= 4) {
+        const len = buf.readInt32LE(0);
+        if (buf.length < 4 + len) break;
+        const body = buf.slice(4, 4 + len);
+        buf = buf.slice(4 + len);
+        // 解析响应 id（little-endian int32）
+        if (body.length >= 4) {
+          const respId = body.readInt32LE(0);
+          if (respId === id) {
+            cleanup();
+            resolve(body.slice(4, body.length - 1).toString('utf-8'));
+            return;
+          }
+        }
+      }
+    };
+    const onError = (e) => {
+      cleanup();
+      reject(new Error(`RCON 发送失败: ${e.message}`));
+    };
+    const onTimer = () => {
+      cleanup();
+      // PalServer 不回响应 = 命令已执行
+      resolve(null);
+    };
+    function cleanup() {
+      try { sock.off('data', onData); } catch (_) {}
+      try { sock.off('error', onError); } catch (_) {}
+      clearTimeout(timer);
+    }
+    const timer = setTimeout(onTimer, timeout);
+    sock.on('data', onData);
+    sock.once('error', onError);
+    sock.write(packet, (err) => {
+      if (err) {
+        cleanup();
+        reject(new Error(`RCON 写入失败: ${err.message}`));
+      } else if (!wantResponse) {
+        // 立即返回（不等响应）
+        // 给个极小延迟让数据先 flush，再 cleanup
+        setImmediate(() => {
+          cleanup();
+          resolve(null);
+        });
+      }
+    });
+  });
 }
 
 // ---------------- 常用指令快捷封装 ----------------

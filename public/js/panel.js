@@ -448,7 +448,7 @@
       onOk: async () => {
         const text = $('#announceText').value.trim();
         if (!text) throw new Error('内容不能为空');
-        await apiRequest('/api/rcon/announce', { method: 'POST', body: { message: text } });
+        await API.post('/rcon/announce', { message: text });
         toast('广播已发送', 'success');
       },
     });
@@ -760,7 +760,7 @@ async function initScheduleUI() {
 
   async function load() {
     try {
-      const r = await apiRequest('/api/schedule');
+      const r = await API.get('/schedule');
       if (!r) return;
       const { schedule, memoryGuard } = r;
       $('schedDailyEnabled').checked = !!schedule.enabled;
@@ -824,7 +824,7 @@ async function initScheduleUI() {
           leadMinutes: parseLead($('schedLead').value),
         },
       };
-      await apiRequest('/api/schedule', { method: 'POST', body });
+      await API.post('/schedule', body);
       toast('定时任务配置已保存', 'success');
       load();
     } catch (e) {
@@ -843,10 +843,7 @@ async function initScheduleUI() {
       onOk: async () => {
         const c = ($('schedConfirm').value || '').trim();
         if (c !== 'CONFIRM') throw new Error('请输入 CONFIRM 确认');
-        await apiRequest('/api/schedule/trigger', {
-          method: 'POST',
-          body: { reason: '手动触发', leadMinutes: parseLead($('schedLead').value) },
-        });
+        await API.post('/schedule/trigger', { reason: '手动触发', leadMinutes: parseLead($('schedLead').value) });
         toast('已启动带公告的重启流程', 'success');
       },
     });
