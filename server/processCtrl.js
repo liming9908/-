@@ -14,6 +14,7 @@ const fs = require('fs-extra');
 const os = require('os');
 const { spawn } = require('child_process');
 const net = require('net');
+const pidusage = require('pidusage');
 
 let _io = null;
 let _rootDir = null;
@@ -22,6 +23,8 @@ let _rconCtrl = null;
 let _onLog = () => {};
 
 let palProcess = null;
+let statsTimer = null;
+const STATS_INTERVAL_MS = 2000;
 let processState = {
   status: 'offline', // offline | starting | running | stopping | crashed
   pid: null,
@@ -29,8 +32,21 @@ let processState = {
   crashCount: 0,
   lastError: null,
   uptime: 0,
-  memory: 0,
+  memory: 0,    // 进程 RSS，单位 MB
+  cpu: 0,       // CPU 使用率，0-100（可能 >100 多核）
+  // 系统整体资源（类似任务管理器"性能"标签页）
+  sysCpu: 0,         // 系统 CPU 使用率 0-100
+  sysCpuCores: 0,    // CPU 核心数
+  sysCpuModel: '',   // CPU 型号
+  sysCpuFreq: 0,     // CPU 频率 MHz
+  sysMemTotal: 0,    // 系统总内存 MB
+  sysMemUsed: 0,     // 系统已用内存 MB
+  sysMemPct: 0,      // 系统内存使用率 0-100
 };
+
+// 上一次 CPU 采样（用于计算使用率差值）
+let lastSystemCpu = null;
+let firstSystemSample = true;
 
 let runtimeSettings = {
   // 路径相关
@@ -68,7 +84,8 @@ function init(opts = {}) {
   _configParser = opts.configParser;
   _rconCtrl = opts.rconCtrl;
   _onLog = opts.onLog || (() => {});
-  loadRuntimeSettings();
+  // 启动系统级资源定时器（独立于 PalServer 进程）
+  startStatsTimer();  loadRuntimeSettings();
 }
 
 function logLine(line) {
@@ -116,12 +133,93 @@ function getRuntimeSettings() {
 function getStatus() {
   if (palProcess && processState.status === 'running') {
     processState.uptime = Math.floor((Date.now() - processState.startTime) / 1000);
-    try {
-      const usage = process.cpuUsage();
-      processState.memory = palProcess.spawnargs ? palProcess.pid : 0;
-    } catch (_) {}
   }
   return Object.assign({}, processState, { settings: runtimeSettings });
+}
+
+async function sampleProcessStats() {
+  // 始终采集系统级数据（即使 PalServer 未在运行）
+  sampleSystemStats();
+
+  if (!palProcess || !palProcess.pid || processState.status !== 'running') return;
+  try {
+    const stats = await pidusage(palProcess.pid);
+    if (stats) {
+      // pidusage 文档说 memory 是字节，但部分 Windows 环境实际返回 KB。
+      // 启发式：> 1TB 视为 KB 单位，自适应转字节
+      let memBytes = stats.memory || 0;
+      if (memBytes > 1024 ** 4) memBytes = memBytes * 1024;
+      // 封顶：单进程工作集超过 256GB 视为异常
+      if (memBytes > 256 * 1024 ** 3) memBytes = 0;
+      processState.memory = Math.round(memBytes / 1024 / 1024);
+      // CPU 可能是 0-100（单核）或 0-N*100（多核），封顶 999.9
+      let cpu = stats.cpu || 0;
+      if (cpu < 0 || !isFinite(cpu)) cpu = 0;
+      processState.cpu = Math.round(cpu * 10) / 10;
+      if (_io) _io.emit('server:status', getStatus());
+    }
+  } catch (e) {
+    // 进程可能已退出，pidusage 抛错
+  }
+}
+
+/**
+ * 采集系统整体 CPU 和内存使用情况（类似任务管理器"性能"标签页）
+ *  - CPU% = (1 - idleDiff/totalDiff) * 100，需要两次采样差值
+ *  - 内存 = (total - free) / total
+ */
+function sampleSystemStats() {
+  try {
+    const cpus = os.cpus();
+    let idle = 0, total = 0;
+    cpus.forEach((c) => {
+      const t = c.times || {};
+      idle += t.idle || 0;
+      total += (t.user || 0) + (t.nice || 0) + (t.sys || 0) + (t.idle || 0) + (t.irq || 0);
+    });
+    if (firstSystemSample || !lastSystemCpu) {
+      lastSystemCpu = { idle, total };
+      firstSystemSample = false;
+      processState.sysCpu = 0;
+    } else {
+      const idleDiff = idle - lastSystemCpu.idle;
+      const totalDiff = total - lastSystemCpu.total;
+      lastSystemCpu = { idle, total };
+      if (totalDiff > 0) {
+        const pct = (1 - idleDiff / totalDiff) * 100;
+        processState.sysCpu = Math.max(0, Math.min(100, Math.round(pct * 10) / 10));
+      }
+    }
+    // CPU 静态信息（首次填充即可）
+    if (!processState.sysCpuCores) {
+      processState.sysCpuCores = cpus.length;
+      processState.sysCpuModel = (cpus[0] && cpus[0].model) || '';
+      processState.sysCpuFreq = Math.round((cpus[0] && cpus[0].speed) || 0);
+    }
+    // 内存
+    const totalMem = os.totalmem();
+    const freeMem = os.freemem();
+    const usedMem = totalMem - freeMem;
+    processState.sysMemTotal = Math.round(totalMem / 1024 / 1024);
+    processState.sysMemUsed = Math.round(usedMem / 1024 / 1024);
+    processState.sysMemPct = totalMem > 0 ? Math.round((usedMem / totalMem) * 1000) / 10 : 0;
+  } catch (e) {
+    // 采集失败不影响主流程
+  }
+}
+
+function startStatsTimer() {
+  stopStatsTimer();
+  statsTimer = setInterval(sampleProcessStats, STATS_INTERVAL_MS);
+}
+
+function stopStatsTimer() {
+  if (statsTimer) {
+    clearInterval(statsTimer);
+    statsTimer = null;
+  }
+  processState.cpu = 0;
+  processState.memory = 0;
 }
 
 function detectInstallDir() {
@@ -275,6 +373,7 @@ async function start(opts = {}) {
     processState.status = 'offline';
     processState.pid = null;
     processState.uptime = 0;
+    stopStatsTimer();
     _io && _io.emit('server:status', getStatus());
 
     // 异常退出 && 自动重启开启 && 之前是 running 状态才触发自动重启
@@ -301,6 +400,7 @@ async function start(opts = {}) {
   setTimeout(() => {
     if (palProcess === child) {
       processState.status = 'running';
+      startStatsTimer();
       _io && _io.emit('server:status', getStatus());
     }
   }, 1500);
@@ -314,11 +414,12 @@ async function start(opts = {}) {
 async function stop(force = false) {
   if (!palProcess) {
     logLine('[INFO] PalServer 未在运行');
-    return { stopped: false, reason: 'not running' };
-  }
-  processState.status = 'stopping';
-  _io && _io.emit('server:status', getStatus());
-  logLine(`[INFO] 正在停止 PalServer (PID=${palProcess.pid}) force=${force}`);
+  return { stopped: false, reason: 'not running' };
+}
+processState.status = 'stopping';
+stopStatsTimer();
+_io && _io.emit('server:status', getStatus());
+logLine(`[INFO] 正在停止 PalServer (PID=${palProcess.pid}) force=${force}`);
 
   return new Promise((resolve) => {
     const child = palProcess;

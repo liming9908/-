@@ -56,7 +56,7 @@ const fs = require('fs-extra');
 const path = require('path');
 
 function buildApiRouter(deps) {
-  const { processCtrl, configParser, rconCtrl, fileTool, upload, io } = deps;
+  const { processCtrl, configParser, rconCtrl, fileTool, upload, io, scheduleCtrl } = deps;
   const router = express.Router();
 
   // 简易统一返回封装
@@ -140,6 +140,16 @@ function buildApiRouter(deps) {
     return { filename: req.params.filename, content: await fileTool.readLog(req.params.filename, maxLines) };
   }));
   router.delete('/logs/:filename', wrap(async (req) => fileTool.clearLog(req.params.filename)));
+
+  // 定时任务（每日重启 + 内存保护）
+  router.get('/schedule', wrap(async () => scheduleCtrl ? scheduleCtrl.getState() : null));
+  router.post('/schedule', wrap(async (req) => scheduleCtrl ? scheduleCtrl.updateConfig(req.body || {}) : null));
+  router.post('/schedule/trigger', wrap(async (req) => {
+    if (!scheduleCtrl) throw new Error('定时任务模块未加载');
+    const reason = (req.body && req.body.reason) || '手动触发';
+    const lead = (req.body && req.body.leadMinutes) || [5, 1];
+    return scheduleCtrl.performScheduledRestart(reason, lead);
+  }));
 
   return router;
 }

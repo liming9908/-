@@ -109,6 +109,57 @@
     $('#kvMaxPlayers').textContent = (status.settings && status.settings.players) || '-';
     $('#kvPort').textContent = (status.settings && status.settings.port) || '-';
 
+    // 系统整体 CPU / 内存（任务管理器风格）
+    const sysCpu = status.sysCpu || 0;
+    const sysMemUsed = status.sysMemUsed || 0;
+    const sysMemTotal = status.sysMemTotal || 0;
+    const sysMemPct = status.sysMemPct || 0;
+    const freqGHz = ((status.sysCpuFreq || 0) / 1000).toFixed(2);
+    const cores = status.sysCpuCores || 0;
+    const cpuTxt = cores > 0
+      ? `${sysCpu.toFixed(1)} %   ${freqGHz} GHz   ${cores} 核`
+      : `${sysCpu.toFixed(1)} %`;
+    $('#kvSysCpu').textContent = cpuTxt;
+    $('#kvSysMem').textContent = sysMemTotal > 0
+      ? `${(sysMemUsed / 1024).toFixed(1)} / ${(sysMemTotal / 1024).toFixed(1)} GB  (${sysMemPct.toFixed(1)} %)`
+      : '-';
+
+    const sysCpuBar = $('#kvSysCpuBar');
+    if (sysCpuBar) {
+      const cpuPct = Math.min(sysCpu, 100);
+      sysCpuBar.style.width = cpuPct + '%';
+      sysCpuBar.className = 'h-full transition-all duration-300 ' + (
+        cpuPct >= 90 ? 'bg-red-500' :
+        cpuPct >= 70 ? 'bg-amber-500' :
+        'bg-emerald-500'
+      );
+    }
+    const sysMemBar = $('#kvSysMemBar');
+    if (sysMemBar) {
+      const memPct = Math.min(sysMemPct, 100);
+      sysMemBar.style.width = memPct + '%';
+      sysMemBar.className = 'h-full transition-all duration-300 ' + (
+        memPct >= 90 ? 'bg-red-500' :
+        memPct >= 70 ? 'bg-amber-500' :
+        'bg-sky-500'
+      );
+    }
+
+    // 进程级 CPU / 内存
+    const procCpu = status.cpu || 0;
+    const procMem = status.memory || 0;
+    const running = status.status === 'running';
+    if (running) {
+      // 进程 CPU 可能是多核 >100，按 cores 折算成 0-100
+      const cores = status.sysCpuCores || 1;
+      const procCpuNorm = Math.min(procCpu, 100);
+      $('#kvProcCpu').textContent = `${procCpuNorm.toFixed(1)} %`;
+      $('#kvProcMem').textContent = procMem > 0 ? `${(procMem / 1024).toFixed(2)} GB` : '-';
+    } else {
+      $('#kvProcCpu').textContent = '-';
+      $('#kvProcMem').textContent = '-';
+    }
+
     // 启动参数表单
     const s = status.settings || {};
     $('#optPort').value = s.port || 8211;
@@ -393,11 +444,12 @@
   async function announceAction() {
     showModal({
       title: '全服广播',
-      body: `<div class="form-row"><label>广播内容</label><input type="text" class="form-control" id="announceText" placeholder="要广播给全服的消息" /></div>`,
+      body: `<div class="form-row"><label>广播内容（将以"小明："为前缀）</label><input type="text" class="form-control" id="announceText" placeholder="要广播给全服的消息" /></div>`,
       onOk: async () => {
         const text = $('#announceText').value.trim();
         if (!text) throw new Error('内容不能为空');
-        await rconExec(`Broadcast ${text}`);
+        await apiRequest('/api/rcon/announce', { method: 'POST', body: { message: text } });
+        toast('广播已发送', 'success');
       },
     });
   }
@@ -648,6 +700,9 @@
     $('#btnCreateBackup').addEventListener('click', backupAction);
     $('#btnRefreshBackups').addEventListener('click', loadBackups);
 
+    // 定时任务
+    initScheduleUI();
+
     // MOD
     $('#modUploadForm').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -696,3 +751,108 @@
     init();
   }
 })();
+
+/* ============================================================
+ *  定时任务 / 系统安全  UI
+ * ============================================================ */
+async function initScheduleUI() {
+  const $ = (id) => document.getElementById(id);
+
+  async function load() {
+    try {
+      const r = await apiRequest('/api/schedule');
+      if (!r) return;
+      const { schedule, memoryGuard } = r;
+      $('schedDailyEnabled').checked = !!schedule.enabled;
+      $('schedHour').value = schedule.hour;
+      $('schedMinute').value = schedule.minute;
+      $('schedLead').value = (schedule.leadMinutes || [5, 1]).join(',');
+
+      $('schedMemEnabled').checked = !!memoryGuard.enabled;
+      $('schedMemThreshold').value = memoryGuard.threshold;
+      $('schedMemDebounce').value = memoryGuard.debounceSec;
+
+      // 状态展示
+      const parts = [];
+      if (schedule.enabled) {
+        const next = schedule.nextRunAt ? new Date(schedule.nextRunAt) : null;
+        const min = schedule.nextRunIn != null ? Math.round(schedule.nextRunIn / 60) : null;
+        parts.push(`每日 ${pad2(schedule.hour)}:${pad2(schedule.minute)} 重启${next ? `（下次 ${next.toLocaleString()}, 约 ${min} 分钟后）` : ''}`);
+      }
+      if (memoryGuard.enabled) {
+        parts.push(`内存 ≥ ${memoryGuard.threshold}% 持续 ${memoryGuard.debounceSec}s 触发（当前 ${memoryGuard.currentUsage || 0}%）`);
+      }
+      $('scheduleStatus').textContent = parts.length ? parts.join('  |  ') : '未启用任何任务';
+
+      if (schedule.enabled && schedule.nextRunAt) {
+        const next = new Date(schedule.nextRunAt);
+        $('schedDailyInfo').textContent = `下次执行：${next.toLocaleString()}（约 ${Math.round(schedule.nextRunIn / 60)} 分钟后）`;
+      } else {
+        $('schedDailyInfo').textContent = '未启用';
+      }
+      $('schedMemInfo').textContent = memoryGuard.enabled
+        ? `当前系统内存 ${memoryGuard.currentUsage || 0}% / 阈值 ${memoryGuard.threshold}%`
+        : '未启用';
+    } catch (e) {
+      console.warn('加载定时任务配置失败', e);
+    }
+  }
+
+  function pad2(n) { return String(n).padStart(2, '0'); }
+
+  function parseLead(v) {
+    return String(v || '')
+      .split(/[,，\s]+/)
+      .map((s) => parseInt(s, 10))
+      .filter((n) => Number.isFinite(n) && n >= 0 && n <= 60)
+      .sort((a, b) => b - a);
+  }
+
+  $('btnSaveSchedule').addEventListener('click', async () => {
+    try {
+      const body = {
+        schedule: {
+          enabled: $('schedDailyEnabled').checked,
+          hour: parseInt($('schedHour').value, 10) || 0,
+          minute: parseInt($('schedMinute').value, 10) || 0,
+          leadMinutes: parseLead($('schedLead').value),
+        },
+        memoryGuard: {
+          enabled: $('schedMemEnabled').checked,
+          threshold: parseInt($('schedMemThreshold').value, 10) || 90,
+          debounceSec: parseInt($('schedMemDebounce').value, 10) || 10,
+          leadMinutes: parseLead($('schedLead').value),
+        },
+      };
+      await apiRequest('/api/schedule', { method: 'POST', body });
+      toast('定时任务配置已保存', 'success');
+      load();
+    } catch (e) {
+      toast('保存失败: ' + e.message, 'error');
+    }
+  });
+
+  $('btnTriggerSchedule').addEventListener('click', async () => {
+    showModal({
+      title: '立即执行带公告的重启',
+      body: `<div class="form-row">
+        <p class="text-sm text-slate-600 mb-2">将以当前配置的"提前公告"时间发公告后重启 PalServer。是否继续？</p>
+        <label class="text-sm">输入确认文字 <code>CONFIRM</code> 以启用：</label>
+        <input type="text" class="form-control mt-1" id="schedConfirm" placeholder="输入 CONFIRM" />
+      </div>`,
+      onOk: async () => {
+        const c = ($('schedConfirm').value || '').trim();
+        if (c !== 'CONFIRM') throw new Error('请输入 CONFIRM 确认');
+        await apiRequest('/api/schedule/trigger', {
+          method: 'POST',
+          body: { reason: '手动触发', leadMinutes: parseLead($('schedLead').value) },
+        });
+        toast('已启动带公告的重启流程', 'success');
+      },
+    });
+  });
+
+  // 初次加载 + 每 5 秒刷新状态
+  load();
+  setInterval(load, 5000);
+}

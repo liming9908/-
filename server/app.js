@@ -18,6 +18,7 @@ const processCtrl = require('./processCtrl');
 const configParser = require('./configParser');
 const rconCtrl = require('./rconCtrl');
 const fileTool = require('./fileTool');
+const scheduleCtrl = require('./scheduleCtrl');
 const { buildApiRouter, buildPalworldApiRouter } = require('./apiRouter');
 
 const PORT = parseInt(process.env.PAL_WEB_PORT || '3000', 10);
@@ -66,9 +67,16 @@ processCtrl.init({
 configParser.init({ rootDir: ROOT_DIR });
 rconCtrl.init({ rootDir: ROOT_DIR });
 fileTool.init({ rootDir: ROOT_DIR });
+scheduleCtrl.init({
+  io,
+  rootDir: ROOT_DIR,
+  processCtrl,
+  rconCtrl,
+  onLog: (line) => socketHandler.broadcastLog(line),
+});
 
 // REST API 路由
-app.use('/api', buildApiRouter({ processCtrl, configParser, rconCtrl, fileTool, upload, io }));
+app.use('/api', buildApiRouter({ processCtrl, configParser, rconCtrl, fileTool, upload, io, scheduleCtrl }));
 
 // Palworld 官方 REST API 兼容（v1/api）
 app.use('/v1/api', buildPalworldApiRouter({ processCtrl, configParser, rconCtrl }));

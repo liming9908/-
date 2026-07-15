@@ -184,9 +184,29 @@ const ParamEditor = {
 
     let input;
     if (meta.type === 'bool') {
-      input = document.createElement('label');
-      input.className = 'switch';
-      input.innerHTML = `<input type="checkbox" ${value ? 'checked' : ''} data-key="${key}" />`;
+      const row = document.createElement('div');
+      row.className = 'range-row';
+      const switchLabel = document.createElement('label');
+      switchLabel.className = 'switch';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = !!value;
+      cb.dataset.key = key;
+      const slider = document.createElement('span');
+      slider.className = 'slider';
+      switchLabel.appendChild(cb);
+      switchLabel.appendChild(slider);
+      const val = document.createElement('span');
+      val.className = 'val bool-val ' + (value ? 'on' : 'off');
+      val.textContent = value ? 'ON' : 'OFF';
+      cb.addEventListener('change', () => {
+        val.textContent = cb.checked ? 'ON' : 'OFF';
+        val.className = 'val bool-val ' + (cb.checked ? 'on' : 'off');
+        this.currentParams[key] = cb.checked;
+      });
+      row.appendChild(switchLabel);
+      row.appendChild(val);
+      input = row;
     } else if (meta.type === 'range') {
       const row = document.createElement('div');
       row.className = 'range-row';
@@ -198,8 +218,15 @@ const ParamEditor = {
       const val = document.createElement('span');
       val.className = 'val';
       val.textContent = value;
+      const updateRangeFill = (el) => {
+        const min = parseFloat(el.min), max = parseFloat(el.max);
+        const v = (parseFloat(el.value) - min) / (max - min) * 100;
+        el.style.background = `linear-gradient(to right, var(--primary) 0%, var(--primary) ${v}%, #ffffff ${v}%, #ffffff 100%)`;
+      };
+      updateRangeFill(range);
       range.addEventListener('input', () => {
         val.textContent = range.value;
+        updateRangeFill(range);
         this.currentParams[key] = parseFloat(range.value);
       });
       row.appendChild(range);

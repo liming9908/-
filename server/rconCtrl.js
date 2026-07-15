@@ -49,7 +49,7 @@ async function connect(cfg = null) {
   if (cfg) await saveConfig(cfg);
   if (rcon) return rcon;
   if (connecting) return connecting;
-  if (!rconConfig.password) throw new Error('未配置 RCON 密码');
+  if (!rconConfig.password) throw new Error('未配置 RCON 密码（请在 PalWorldSettings.ini 中设置 AdminPassword）');
   connecting = (async () => {
     const client = new Rcon({
       host: rconConfig.host,
@@ -59,12 +59,37 @@ async function connect(cfg = null) {
     });
     client.on('end', () => { rcon = null; connecting = null; });
     client.on('error', (e) => { console.error('[RCON] 错误:', e.message); });
-    await client.connect();
+    try {
+      await client.connect();
+    } catch (e) {
+      connecting = null;
+      throw new Error(formatRconError(e, rconConfig));
+    }
     rcon = client;
     connecting = null;
     return rcon;
   })();
   return connecting;
+}
+
+function formatRconError(e, cfg) {
+  const msg = (e && e.message) || String(e);
+  if (e && e.code === 'ECONNREFUSED') {
+    return `无法连接 RCON ${cfg.host}:${cfg.port}（连接被拒绝）。请确认：\n` +
+           `  1. PalServer 正在运行（RCON 端口在游戏启动后才会绑定）\n` +
+           `  2. 端口 ${cfg.port} 与 PalWorldSettings.ini 中的 RCONPort 一致\n` +
+           `  3. Windows 防火墙已放行该端口`;
+  }
+  if (e && (e.code === 'ETIMEDOUT' || /timeout/i.test(msg))) {
+    return `连接 RCON ${cfg.host}:${cfg.port} 超时。可能是 PalServer 还未完全启动，或被防火墙拦截。`;
+  }
+  if (e && /password|auth/i.test(msg)) {
+    return `RCON 认证失败。请确认面板里的密码与 PalWorldSettings.ini 中的 AdminPassword 一致。`;
+  }
+  if (e && e.code === 'ENOENT') {
+    return `RCON 主机不可达 (${cfg.host})。请检查 host 配置。`;
+  }
+  return `RCON 连接失败: ${msg}`;
 }
 
 async function disconnect() {
@@ -83,8 +108,11 @@ async function send(cmd, options = {}) {
 }
 
 // ---------------- 常用指令快捷封装 ----------------
+const BROADCAST_PREFIX = '小明：';
 async function announce(message) {
-  return send(`Broadcast ${message}`);
+  const text = String(message || '').trim();
+  const finalText = text.startsWith(BROADCAST_PREFIX) ? text : BROADCAST_PREFIX + text;
+  return send(`Broadcast ${finalText}`);
 }
 async function save() {
   return send('Save');
