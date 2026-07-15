@@ -14,8 +14,7 @@
     "start": "electron .",
     "web": "node server/app.js",
     "build": "electron-builder --win",
-    "install-deps": "pnpm install --config.allowed-deprecated=boolean@3.2.0 --config.allowed-deprecated=glob@10.5.0 --config.allowed-deprecated=glob@7.2.3 --config.allowed-deprecated=inflight@1.0.6 --config.allowed-deprecated=tar@6.2.1",
-    "dev": "pnpm start"
+    "install-deps": "pnpm install --config.allowed-deprecated=boolean@3.2.0 --config.allowed-deprecated=glob@10.5.0 --config.allowed-deprecated=glob@7.2.3 --config.allowed-deprecated=inflight@1.0.6 --config.allowed-deprecated=tar@6.2.1"
   },
   "build": {
     "appId": "com.palservermanager.app",
@@ -25,6 +24,7 @@
     },
     "files": [
       "main.js",
+      "preload.js",
       "server/**/*",
       "public/**/*",
       "package.json"
