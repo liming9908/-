@@ -69,13 +69,19 @@ const run = (cmd, opts = {}) => {
     run('git add .');
     const staged = execSync('git diff --cached --name-only', { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
     log(`  ${staged.length} files staged`, 'gray');
-    if (staged.length === 0) {
-      log('Nothing to commit. Aborting.', 'red');
-      process.exit(1);
-    }
 
     log('\n[4/6] git commit...', 'yellow');
-    run('git commit -m "feat: initial commit - PalServerManager v1.0"');
+    if (staged.length > 0) {
+      run('git commit -m "feat: initial commit - PalServerManager v1.0"');
+    } else {
+      try {
+        const lastCommit = execSync('git log -1 --oneline', { encoding: 'utf8' }).trim();
+        log(`  No new files to commit, using existing commit: ${lastCommit}`, 'gray');
+      } catch {
+        log('  No files to commit and no existing commit found!', 'red');
+        process.exit(1);
+      }
+    }
 
     log('\n[5/6] set main branch + remote origin...', 'yellow');
     run('git branch -M main');
