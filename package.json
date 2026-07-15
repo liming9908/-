@@ -1,0 +1,61 @@
+{
+  "name": "pal-server-manager",
+  "version": "1.0.0",
+  "description": "PalServerManager - 幻兽帕鲁专用服务器可视化管理面板（Electron + Web 双模式）",
+  "main": "main.js",
+  "author": "PalServerManager",
+  "license": "MIT",
+  "packageManager": "pnpm@9.0.0",
+  "engines": {
+    "node": ">=18",
+    "pnpm": ">=8"
+  },
+  "scripts": {
+    "start": "electron .",
+    "web": "node server/app.js",
+    "build": "electron-builder --win",
+    "install-deps": "pnpm install --config.allowed-deprecated=boolean@3.2.0 --config.allowed-deprecated=glob@10.5.0 --config.allowed-deprecated=glob@7.2.3 --config.allowed-deprecated=inflight@1.0.6 --config.allowed-deprecated=tar@6.2.1",
+    "dev": "pnpm start"
+  },
+  "build": {
+    "appId": "com.palservermanager.app",
+    "productName": "PalServerManager",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "server/**/*",
+      "public/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "PalServerManager"
+    }
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "socket.io": "^4.7.2",
+    "fs-extra": "^11.2.0",
+    "ini": "^4.1.1",
+    "rcon-client": "^4.2.4",
+    "multer": "^2.0.0",
+    "body-parser": "^1.20.2"
+  },
+  "devDependencies": {
+    "electron": "^28.0.0",
+    "electron-builder": "^24.13.3"
+  }
+}

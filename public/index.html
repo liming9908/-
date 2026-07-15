@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PalServerManager - 幻兽帕鲁服务器管理面板</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" />
+  <link rel="stylesheet" href="/css/panel.css" />
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen">
+
+  <!-- 顶部导航 -->
+  <header class="navbar">
+    <div class="navbar-left">
+      <div class="brand">
+        <div class="brand-logo">帕</div>
+        <div>
+          <div class="brand-title">PalServerManager</div>
+          <div class="brand-sub">幻兽帕鲁服务器管理面板</div>
+        </div>
+      </div>
+    </div>
+    <nav class="navbar-menu">
+      <button class="nav-item active" data-page="dashboard"><span>📊 仪表盘</span></button>
+      <button class="nav-item" data-page="params"><span>⚙️ 参数配置</span></button>
+      <button class="nav-item" data-page="rcon"><span>🛰️ RCON</span></button>
+      <button class="nav-item" data-page="logs"><span>📜 日志</span></button>
+      <button class="nav-item" data-page="backup"><span>💾 存档备份</span></button>
+      <button class="nav-item" data-page="mods"><span>🧩 MOD</span></button>
+      <button class="nav-item" data-page="settings"><span>🔧 设置</span></button>
+    </nav>
+    <div class="navbar-right">
+      <div class="server-state" id="serverState">
+        <span class="state-dot state-offline" id="stateDot"></span>
+        <span id="stateText">离线</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-container">
+
+    <!-- ============== 仪表盘 ============== -->
+    <section class="page active" id="page-dashboard">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
+        <!-- 控制卡片 -->
+        <div class="card lg:col-span-1">
+          <div class="card-header">
+            <h3>服务器控制</h3>
+          </div>
+          <div class="card-body">
+            <div class="control-row">
+              <button class="btn btn-primary btn-lg" id="btnStart">启动</button>
+              <button class="btn btn-warning btn-lg" id="btnStop">停止</button>
+              <button class="btn btn-secondary btn-lg" id="btnRestart">重启</button>
+            </div>
+            <div class="mt-3 grid grid-cols-2 gap-2 text-sm">
+              <div class="kv"><span>PID</span><strong id="kvPid">-</strong></div>
+              <div class="kv"><span>运行时长</span><strong id="kvUptime">-</strong></div>
+              <div class="kv"><span>最大玩家</span><strong id="kvMaxPlayers">-</strong></div>
+              <div class="kv"><span>游戏端口</span><strong id="kvPort">-</strong></div>
+            </div>
+            <div class="mt-3 flex items-center gap-2">
+              <label class="switch">
+                <input type="checkbox" id="autoRestart" />
+                <span class="slider"></span>
+              </label>
+              <span class="text-sm">崩溃自动重启</span>
+              <input type="number" class="form-control form-control-sm w-24" id="restartCooldown" min="3" max="600" value="10" />
+              <span class="text-xs text-slate-400">秒</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 安装路径 -->
+        <div class="card lg:col-span-2">
+          <div class="card-header">
+            <h3>幻兽帕鲁安装目录</h3>
+            <button class="btn btn-sm btn-ghost" id="btnDetect">自动检测</button>
+          </div>
+          <div class="card-body">
+            <div class="flex gap-2">
+              <input type="text" class="form-control" id="installDir" placeholder="例如：C:\Program Files (x86)\Steam\steamapps\common\PalServer" />
+              <button class="btn btn-primary" id="btnSaveInstall">保存</button>
+            </div>
+            <p class="text-xs text-slate-400 mt-2">面板将从此目录读取/写入 PalWorldSettings.ini，并在此目录启动 PalServer.exe。首次启动服务端会生成配置文件夹。</p>
+            <div class="mt-3 grid grid-cols-2 gap-2 text-sm">
+              <div class="kv"><span>可执行文件</span><strong id="kvExe" class="truncate">-</strong></div>
+              <div class="kv"><span>配置文件</span><strong id="kvCfg" class="truncate">-</strong></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 快捷操作 -->
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+        <div class="card quick-card" data-action="announce">
+          <div class="quick-icon">📢</div>
+          <div class="quick-title">全服广播</div>
+          <div class="quick-desc">向所有玩家发送一条公告</div>
+        </div>
+        <div class="card quick-card" data-action="save">
+          <div class="quick-icon">💾</div>
+          <div class="quick-title">立即存档</div>
+          <div class="quick-desc">调用 RCON Save 指令</div>
+        </div>
+        <div class="card quick-card" data-action="backup">
+          <div class="quick-icon">📦</div>
+          <div class="quick-title">创建备份</div>
+          <div class="quick-desc">一键备份当前世界存档</div>
+        </div>
+        <div class="card quick-card" data-action="shutdown">
+          <div class="quick-icon">⏻</div>
+          <div class="quick-title">倒计时关服</div>
+          <div class="quick-desc">广播并延迟关闭服务端</div>
+        </div>
+      </div>
+
+      <!-- 最近日志 -->
+      <div class="card">
+        <div class="card-header">
+          <h3>运行日志（实时）</h3>
+          <div class="flex items-center gap-2">
+            <label class="text-xs text-slate-400 flex items-center gap-1">
+              <input type="checkbox" id="logAutoScroll" checked /> 自动滚动
+            </label>
+            <button class="btn btn-sm btn-ghost" id="btnClearLog">清空</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="log-viewer" id="logViewer"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============== 参数配置 ============== -->
+    <section class="page" id="page-params">
+      <div class="card mb-4">
+        <div class="card-header">
+          <h3>服务器参数配置</h3>
+          <div class="flex gap-2">
+            <button class="btn btn-sm btn-ghost" id="btnLoadConfig">重新加载</button>
+            <button class="btn btn-sm btn-ghost" id="btnResetConfig">恢复默认</button>
+            <button class="btn btn-sm btn-primary" id="btnSaveConfig">保存到 PalWorldSettings.ini</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="text-xs text-slate-400 mb-3" id="cfgInfo">加载中...</div>
+          <div id="paramEditor"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============== RCON ============== -->
+    <section class="page" id="page-rcon">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
+        <div class="card lg:col-span-1">
+          <div class="card-header"><h3>RCON 连接</h3></div>
+          <div class="card-body">
+            <div class="form-row">
+              <label>主机</label>
+              <input type="text" class="form-control" id="rconHost" value="127.0.0.1" />
+            </div>
+            <div class="form-row">
+              <label>端口</label>
+              <input type="number" class="form-control" id="rconPort" value="25575" />
+            </div>
+            <div class="form-row">
+              <label>密码</label>
+              <input type="text" class="form-control" id="rconPassword" placeholder="对应 INI 中 AdminPassword" />
+            </div>
+            <div class="flex gap-2 mt-3">
+              <button class="btn btn-primary" id="btnRconConnect">连接</button>
+              <button class="btn btn-ghost" id="btnRconDisconnect">断开</button>
+              <button class="btn btn-ghost" id="btnRconSaveCfg">保存设置</button>
+            </div>
+            <div class="kv mt-3"><span>连接状态</span><strong id="rconState">未连接</strong></div>
+          </div>
+        </div>
+
+        <div class="card lg:col-span-2">
+          <div class="card-header"><h3>快捷指令</h3></div>
+          <div class="card-body">
+            <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
+              <button class="btn btn-secondary" data-cmd="Save">💾 立即存档</button>
+              <button class="btn btn-secondary" data-cmd="Info">ℹ️ 服务信息</button>
+              <button class="btn btn-secondary" data-cmd="ShowPlayers">👥 玩家列表</button>
+              <button class="btn btn-warning" data-cmd="DoExit">⛔ 立即关服</button>
+              <button class="btn btn-secondary" data-cmd="announce">📢 广播消息</button>
+              <button class="btn btn-secondary" data-cmd="kick">👢 踢出玩家</button>
+            </div>
+            <div class="mt-3">
+              <div class="form-row">
+                <label>自定义 RCON 指令</label>
+                <div class="flex gap-2">
+                  <input type="text" class="form-control" id="rconCustomCmd" placeholder="如：Broadcast Hello" />
+                  <button class="btn btn-primary" id="btnRconSend">发送</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3>RCON 输出</h3></div>
+        <div class="card-body">
+          <pre class="log-viewer" id="rconOutput"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============== 日志 ============== -->
+    <section class="page" id="page-logs">
+      <div class="card">
+        <div class="card-header">
+          <h3>历史日志</h3>
+          <div class="flex items-center gap-2">
+            <select class="form-control" id="logFileSelect"></select>
+            <button class="btn btn-sm btn-ghost" id="btnRefreshLogs">刷新</button>
+            <button class="btn btn-sm btn-danger" id="btnClearSelectedLog">清空</button>
+            <input type="number" class="form-control form-control-sm w-24" id="logMaxLines" min="50" max="5000" value="500" />
+            <span class="text-xs text-slate-400">行</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <pre class="log-viewer" id="logContentViewer"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============== 存档备份 ============== -->
+    <section class="page" id="page-backup">
+      <div class="card mb-4">
+        <div class="card-header">
+          <h3>当前存档</h3>
+        </div>
+        <div class="card-body">
+          <div id="savesList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3>备份列表</h3>
+          <div class="flex gap-2">
+            <input type="text" class="form-control form-control-sm w-48" id="backupName" placeholder="备份名称（可选）" />
+            <input type="text" class="form-control form-control-sm w-48" id="backupNote" placeholder="备注（可选）" />
+            <button class="btn btn-primary" id="btnCreateBackup">📦 创建备份</button>
+            <button class="btn btn-ghost" id="btnRefreshBackups">刷新</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div id="backupList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============== MOD ============== -->
+    <section class="page" id="page-mods">
+      <div class="card mb-4">
+        <div class="card-header">
+          <h3>MOD 管理</h3>
+          <p class="text-xs text-slate-400 mt-1">将 MOD 文件夹放入 <code>mods/&lt;modName&gt;</code> 目录，添加 <code>.disabled</code> 文件可禁用。幻兽帕鲁官方 MOD 加载机制请参考游戏内说明。</p>
+        </div>
+        <div class="card-body">
+          <form id="modUploadForm" class="flex flex-wrap items-end gap-2 mb-4">
+            <div>
+              <label class="text-xs text-slate-400">MOD 名称</label>
+              <input type="text" class="form-control form-control-sm" name="name" placeholder="留空则使用文件名" />
+            </div>
+            <div>
+              <label class="text-xs text-slate-400">zip 包</label>
+              <input type="file" name="file" accept=".zip" required class="form-control form-control-sm" />
+            </div>
+            <button class="btn btn-primary" type="submit">📤 上传并安装</button>
+            <button class="btn btn-ghost" type="button" id="btnRefreshMods">刷新</button>
+          </form>
+          <div id="modList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============== 设置 ============== -->
+    <section class="page" id="page-settings">
+      <div class="card mb-4">
+        <div class="card-header"><h3>启动参数</h3></div>
+        <div class="card-body">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="form-row"><label>游戏端口</label><input type="number" class="form-control" id="optPort" /></div>
+            <div class="form-row"><label>最大玩家</label><input type="number" class="form-control" id="optPlayers" /></div>
+            <div class="form-row"><label>公网 IP</label><input type="text" class="form-control" id="optPublicIp" placeholder="可选" /></div>
+            <div class="form-row"><label>公网端口</label><input type="number" class="form-control" id="optPublicPort" placeholder="可选" /></div>
+            <div class="form-row"><label>日志格式</label>
+              <select class="form-control" id="optLogFormat">
+                <option value="text">Text</option>
+                <option value="json">Json</option>
+              </select>
+            </div>
+            <div class="form-row"><label>工作线程数 (0=自动)</label><input type="number" class="form-control" id="optWorkerThreads" min="0" max="64" /></div>
+            <div class="form-row"><label class="inline-flex items-center gap-2"><input type="checkbox" id="optPublicLobby" /> 社区服模式 (-publiclobby)</label></div>
+            <div class="form-row"><label class="inline-flex items-center gap-2"><input type="checkbox" id="optUsePerf" /> 多线程性能 (-useperfthreads)</label></div>
+            <div class="form-row"><label class="inline-flex items-center gap-2"><input type="checkbox" id="optNoAsync" /> 禁用异步加载 (-NoAsyncLoadingThread)</label></div>
+            <div class="form-row"><label class="inline-flex items-center gap-2"><input type="checkbox" id="optUseMtDS" /> 多线程 DS (-UseMultithreadForDS)</label></div>
+            <div class="form-row"><label>附加参数</label><input type="text" class="form-control" id="optExtraArgs" placeholder="空格分隔" /></div>
+          </div>
+          <div class="mt-3 flex gap-2">
+            <button class="btn btn-primary" id="btnSaveRunSettings">保存运行时设置</button>
+            <button class="btn btn-ghost" id="btnReloadRunSettings">重新读取</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3>面板访问</h3></div>
+        <div class="card-body">
+          <p class="text-sm text-slate-400">面板默认监听 <code>0.0.0.0:3000</code>，局域网内其他设备可通过 <code>http://服务器IP:3000</code> 访问。</p>
+          <p class="text-sm text-slate-400">公网暴露请配置反向代理并启用鉴权（可在 API 路由中扩展 Basic Auth）。</p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 通用对话框 -->
+  <div class="modal-mask" id="modalMask" style="display:none;">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modalTitle">提示</h3>
+        <button class="modal-close" id="modalClose">×</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-footer" id="modalFooter">
+        <button class="btn btn-ghost" id="modalCancel">取消</button>
+        <button class="btn btn-primary" id="modalOk">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- Scripts -->
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/api-request.js"></script>
+  <script src="/js/socket-client.js"></script>
+  <script src="/js/paramEditor.js"></script>
+  <script src="/js/panel.js"></script>
+</body>
+</html>
