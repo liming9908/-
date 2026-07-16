@@ -13,7 +13,7 @@
   "scripts": {
     "start": "electron .",
     "web": "node server/app.js",
-    "build": "electron-builder --win",
+    "dist": "electron-builder",
     "install-deps": "pnpm install --config.allowed-deprecated=boolean@3.2.0 --config.allowed-deprecated=glob@10.5.0 --config.allowed-deprecated=glob@7.2.3 --config.allowed-deprecated=inflight@1.0.6 --config.allowed-deprecated=tar@6.2.1"
   },
   "build": {
@@ -30,14 +30,7 @@
       "package.json"
     ],
     "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ]
+      "target": "nsis"
     },
     "nsis": {
       "oneClick": false,
@@ -45,13 +38,15 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "PalServerManager",
-      "license": "LICENSE.txt"
+      "license": "LICENSE.txt",
+      "unicode": true
     }
   },
   "dependencies": {
     "body-parser": "^1.20.2",
     "express": "^4.18.2",
     "fs-extra": "^11.2.0",
+    "iconv-lite": "^0.7.3",
     "ini": "^4.1.1",
     "multer": "^2.0.0",
     "pidusage": "^4.0.1",
