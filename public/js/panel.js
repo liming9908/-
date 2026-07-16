@@ -852,4 +852,20 @@ async function initScheduleUI() {
   // 初次加载 + 每 5 秒刷新状态
   load();
   setInterval(load, 5000);
+
+  // 窗口控制（Electron 模式）
+  if (window.electronAPI) {
+    const btnMinimize = $('btnMinimize');
+    const btnClose = $('btnClose');
+    if (btnMinimize) {
+      btnMinimize.addEventListener('click', () => {
+        window.electronAPI.minimizeWindow();
+      });
+    }
+    if (btnClose) {
+      btnClose.addEventListener('click', () => {
+        window.electronAPI.closeWindow();
+      });
+    }
+  }
 }

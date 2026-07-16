@@ -10,9 +10,8 @@
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen">
 
-  <!-- 顶部导航 -->
-  <header class="navbar">
-    <div class="navbar-left">
+  <div class="title-bar" id="titleBar">
+    <div class="title-bar-left" id="titleBarDrag">
       <div class="brand">
         <div class="brand-logo">帕</div>
         <div>
@@ -21,22 +20,28 @@
         </div>
       </div>
     </div>
-    <nav class="navbar-menu">
-      <button class="nav-item active" data-page="dashboard"><span>📊 仪表盘</span></button>
-      <button class="nav-item" data-page="params"><span>⚙️ 参数配置</span></button>
-      <button class="nav-item" data-page="rcon"><span>🛰️ RCON</span></button>
-      <button class="nav-item" data-page="logs"><span>📜 日志</span></button>
-      <button class="nav-item" data-page="backup"><span>💾 存档备份</span></button>
-      <button class="nav-item" data-page="mods"><span>🧩 MOD</span></button>
-      <button class="nav-item" data-page="settings"><span>🔧 设置</span></button>
-    </nav>
-    <div class="navbar-right">
+    <div class="title-bar-center">
+      <nav class="navbar-menu">
+        <button class="nav-item active" data-page="dashboard"><span>📊 仪表盘</span></button>
+        <button class="nav-item" data-page="params"><span>⚙️ 参数配置</span></button>
+        <button class="nav-item" data-page="rcon"><span>🛰️ RCON</span></button>
+        <button class="nav-item" data-page="logs"><span>📜 日志</span></button>
+        <button class="nav-item" data-page="backup"><span>💾 存档备份</span></button>
+        <button class="nav-item" data-page="mods"><span>🧩 MOD</span></button>
+        <button class="nav-item" data-page="settings"><span>🔧 设置</span></button>
+      </nav>
+    </div>
+    <div class="title-bar-right">
       <div class="server-state" id="serverState">
         <span class="state-dot state-offline" id="stateDot"></span>
         <span id="stateText">离线</span>
       </div>
+      <div class="window-controls">
+        <button class="window-btn btn-minimize" id="btnMinimize">—</button>
+        <button class="window-btn btn-close" id="btnClose">×</button>
+      </div>
     </div>
-  </header>
+  </div>
 
   <main class="main-container">
 

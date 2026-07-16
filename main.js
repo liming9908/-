@@ -117,6 +117,7 @@ function createMainWindow() {
     minHeight: 720,
     title: 'PalServerManager - 幻兽帕鲁服务器管理面板',
     backgroundColor: '#0f172a',
+    frame: false,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -155,6 +156,12 @@ function createMainWindow() {
 // IPC 简单桥接
 ipcMain.handle('app:get-version', () => app.getVersion());
 ipcMain.handle('app:get-platform', () => process.platform);
+ipcMain.handle('window:minimize', () => {
+  if (mainWindow) mainWindow.minimize();
+});
+ipcMain.handle('window:close', () => {
+  if (mainWindow) mainWindow.close();
+});
 
 // 单实例锁
 const gotTheLock = app.requestSingleInstanceLock();
